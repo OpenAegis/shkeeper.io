@@ -456,7 +456,8 @@ class Invoice(db.Model):
                     invoice.addr = invoice_address.addr
                 else:
                     invoice.addr = crypto.mkaddr(
-                        details={"value": invoice.amount_crypto}
+                        details={"value": invoice.amount_crypto},
+                        external_id=invoice.external_id,
                     )
                     db.session.commit()
                     invoice_address = InvoiceAddress()
@@ -477,7 +478,10 @@ class Invoice(db.Model):
             invoice.amount_crypto, invoice.exchange_rate = rate.convert(
                 invoice.amount_fiat
             )
-            invoice.addr = crypto.mkaddr(details={"value": invoice.amount_crypto})
+            invoice.addr = crypto.mkaddr(
+                details={"value": invoice.amount_crypto},
+                external_id=invoice.external_id,
+            )
             db.session.add(invoice)
             db.session.commit()
 

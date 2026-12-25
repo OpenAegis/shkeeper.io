@@ -86,9 +86,17 @@ class Ethereum(Crypto):
             return "Offline"
 
     def mkaddr(self, **kwargs):
+        # Non-EVM adapters also inherit this method.
+        external_id = kwargs.get("external_id")
+        options = {}
+        if external_id not in (None, "") and self.network_currency in {
+            "ETH", "BNB", "MATIC", "ARBETH", "AVAX", "OPETH", "BASEETH",
+        }:
+            options["json"] = {"external_id": external_id}
         response = requests.post(
             f"http://{self.gethost()}/{self.crypto}/generate-address",
             auth=self.get_auth_creds(),
+            **options,
         ).json(parse_float=Decimal)
         addr = response["address"]
         return addr
