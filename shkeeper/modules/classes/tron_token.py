@@ -36,13 +36,18 @@ class TronToken(Crypto):
             response = requests.post(
                 f"http://{self.gethost()}/{self.crypto}/balance",
                 auth=self.get_auth_creds(),
-            ).json(parse_float=Decimal)
-            balance = response["balance"]
-        except Exception as e:
-            app.logger.exception("balance error")
-            balance = False
-
-        return Decimal(balance)
+            )
+            response.raise_for_status()
+            raw = response.json(parse_float=Decimal)["balance"]
+            if isinstance(raw, bool) or not isinstance(raw, (str, int, Decimal)):
+                raise ValueError("Invalid balance")
+            balance = Decimal(raw)
+            if not balance.is_finite():
+                raise ValueError("Non-finite balance")
+            return balance
+        except Exception:
+            app.logger.warning("Balance unavailable for %s", self.crypto)
+            return None
 
     def getstatus(self):
         try:

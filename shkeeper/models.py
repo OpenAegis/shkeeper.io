@@ -190,6 +190,8 @@ class Wallet(db.Model):
 
         crypto = Crypto.instances[self.crypto]
         balance = crypto.balance()
+        if balance is None:
+            return False
         payout_amount = balance
         if crypto.wallet.prespolicy == PayoutReservePolicy.DISABLE:
             payout_amount = balance

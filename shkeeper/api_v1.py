@@ -383,9 +383,10 @@ def get_fee_deposit_address(crypto_name):
 def status(crypto_name):
     """Return wallet status and on-chain sync state."""
     crypto = Crypto.instances[crypto_name]
+    amount = crypto.balance()
     return {
         "name": crypto.crypto,
-        "amount": format_decimal(crypto.balance()) if crypto.balance() else 0,
+        "amount": False if amount is None else (format_decimal(amount) if amount else 0),
         "server": crypto.getstatus(),
     }
 
@@ -400,7 +401,10 @@ def balance(crypto_name):
     fiat = "USD"
     rate = ExchangeRate.get(fiat, crypto_name)
     current_rate = rate.get_rate()
-    crypto_amount = format_decimal(crypto.balance()) if crypto.balance() else 0
+    amount = crypto.balance()
+    if amount is None:
+        return {"status": "error", "message": "Balance unavailable"}
+    crypto_amount = format_decimal(amount) if amount else 0
 
     return {
         "name": crypto.crypto,

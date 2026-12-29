@@ -14,7 +14,10 @@ def _build_balance(crypto_name: str, logger, app):
         fiat = "USD"
         try:
             rate = ExchangeRate.get(fiat, crypto_name).get_rate()
-            crypto_amount = Decimal(crypto.balance() or 0)
+            amount = crypto.balance()
+            if amount is None:
+                return None
+            crypto_amount = Decimal(amount or 0)
             amount_fiat = crypto_amount * Decimal(rate)
             server_status = crypto.getstatus()
         except Exception as e:
