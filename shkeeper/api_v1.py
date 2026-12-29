@@ -772,14 +772,14 @@ def list_invoices(external_id):
 @blp_v1.get("/<string:crypto_name>/payouts")
 @api_key_required
 def list_payouts(crypto_name):
-    """Check if payouts exist for the provided amount (query param)."""
+    """Check if payouts exist for the requested currency and amount."""
     try:
         amount = request.args.get("amount")
 
         if not amount:
             raise Exception("No amount provided.")
 
-        if Payout.query.filter_by(amount=amount).all():
+        if Payout.query.filter_by(amount=amount, crypto=crypto_name).first() is not None:
             return {"status": "success"}
         else:
             return {
