@@ -39,10 +39,13 @@ def task_payout():
                     f"[Autopayout] {crypto.crypto} payout policy is {crypto.wallet.ppolicy}"
                 )
                 limit = Decimal(crypto.wallet.pcond)
-                if crypto.balance() >= limit:
+                balance = crypto.balance()
+                if balance is None:
+                    continue
+                if balance >= limit:
                     scheduler.app.logger.info(
                         f"[Autopayout] {crypto.crypto} payout limit reached. "
-                        f"Need: {limit}, has: {crypto.balance()}"
+                        f"Need: {limit}, has: {balance}"
                     )
                     res = crypto.wallet.do_payout()
                     scheduler.app.logger.info(
@@ -51,14 +54,17 @@ def task_payout():
                 else:
                     scheduler.app.logger.info(
                         f"[Autopayout] {crypto.crypto} payout limit is not reached. "
-                        f"Need: {limit}, has: {crypto.balance()}"
+                        f"Need: {limit}, has: {balance}"
                     )
 
             elif crypto.wallet.ppolicy == PayoutPolicy.SCHEDULED:
                 scheduler.app.logger.info(
                     f"[Autopayout] {crypto.crypto} payout policy is {crypto.wallet.ppolicy}"
                 )
-                if crypto.balance() == 0:
+                balance = crypto.balance()
+                if balance is None:
+                    continue
+                if balance == 0:
                     scheduler.app.logger.info(
                         f"[Autopayout] {crypto.crypto} has no coins"
                     )

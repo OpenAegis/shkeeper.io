@@ -164,20 +164,21 @@ function refreshWalletInfo()
     {
         for(let i = 0; i < serverStatus.length; i++)
         {
-            getWalletInfo(serverStatus[i], walletStatus[i],coinAmount[i]);
+            getWalletInfo(serverStatus[i], walletStatus[i], coinAmount[i], i);
         }
     }
 
 
-    function getWalletInfo(serverStatus,walletStatus,coinAmount)
+    function getWalletInfo(serverStatus, walletStatus, coinAmount, index)
     {
         let url = "/api/v1/"+coinAmount.id +"/status";
         let http = new XMLHttpRequest();
         http.onload = function(){
             let data = JSON.parse(this.responseText);
-            if(data['amount'] !== false)
-            {
-                coinAmount.innerHTML = data['amount'];
+            coinAmount.textContent = data.amount === false ? "--" : data.amount;
+            if (data.amount === false) {
+                const total = document.getElementsByClassName("total-usd-value")[index];
+                if (total) total.textContent = "--";
             }
             setWallesStatus(serverStatus,walletStatus,data['server'])
         }
