@@ -176,9 +176,15 @@ function refreshWalletInfo()
         http.onload = function(){
             let data = JSON.parse(this.responseText);
             coinAmount.textContent = data.amount === false ? "--" : data.amount;
+            const total = document.getElementsByClassName("total-usd-value")[index];
             if (data.amount === false) {
-                const total = document.getElementsByClassName("total-usd-value")[index];
                 if (total) total.textContent = "--";
+            } else if (total) {
+                // Rates and balances refresh independently. Recalculate on either response.
+                const rate = document.getElementsByClassName("current-exchange-value")?.[index];
+                if (rate && Number.isFinite(Number(rate.innerHTML))) {
+                    updateTotalMoney(rate, total, coinAmount);
+                }
             }
             setWallesStatus(serverStatus,walletStatus,data['server'])
         }
