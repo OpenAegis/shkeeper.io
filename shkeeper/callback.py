@@ -213,23 +213,29 @@ def poll_unconfirmed_payouts():
         crypto = Crypto.instances.get(payout.crypto)
         if not crypto:
             continue
-        all_confirmed = False
-        tx_to_notify = None
+        # A flat txid list has no replacement links. A confirmed transaction
+        # cannot establish that a different transfer has also settled.
+        all_confirmed = bool(payout.transactions)
         for tx in payout.transactions:
-            if not tx or not getattr(tx, "txid", None):
-                app.logger.warning(f"Skipping invalid transaction {tx}")
-                continue
+            if not tx or not (getattr(tx, "txid", None) or "").strip():
+                app.logger.warning("Payout %s has an incomplete transaction", payout.id)
+                all_confirmed = False
+                break
             try:
-                app.logger.info(f"poll_unconfirmed_payouts get_confirmations_by_txid {tx.txid}")
                 confirmations = crypto.get_confirmations_by_txid(tx.txid)
-                app.logger.info(f"poll_unconfirmed_payouts confirmations {confirmations}")
+                if (
+                    isinstance(confirmations, bool)
+                    or int(confirmations) != confirmations
+                    or confirmations <= int(app.config["MIN_CONFIRMATION_BLOCK_FOR_PAYOUT"])
+                ):
+                    all_confirmed = False
+                    break
             except Exception:
-                continue
-            if confirmations > int(app.config.get("MIN_CONFIRMATION_BLOCK_FOR_PAYOUT")):
-                all_confirmed = True
-                if not tx_to_notify:
-                    tx_to_notify = tx
+                app.logger.warning("Confirmation unavailable for payout %s", payout.id)
+                all_confirmed = False
+                break
         if all_confirmed:
+            tx_to_notify = payout.transactions[0]
             app.logger.info(f"poll_unconfirmed_payouts all_confirmed {payout}")
             app.logger.info(f"poll_unconfirmed_payouts tx_to_notify {tx_to_notify}")
             payout.status = PayoutStatus.SUCCESS
@@ -282,9 +288,8 @@ def send_payout_notification(notif: Notification):
         db.session.commit()
         return False
 
-    tx = payout.transactions[0] if payout.transactions else None
-    tx_hash = tx.txid if tx else None
-    if not tx_hash:
+    tx_hash = notif.txid
+    if not tx_hash or not any(tx.txid == tx_hash for tx in payout.transactions):
         app.logger.info(f"[PAYOUT {payout.id}] No tx_hash yet — skipping callback")
         return False
     rate = ExchangeRate.get(DEFAULT_CURRENCY, payout.crypto).get_rate()
