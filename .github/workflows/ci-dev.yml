@@ -5,6 +5,7 @@ on:
 
 jobs:
   docker:
+    if: github.repository == 'vsys-host/shkeeper.io'
     runs-on: ubuntu-latest
     steps:
       -
