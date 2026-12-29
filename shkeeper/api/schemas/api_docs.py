@@ -347,7 +347,10 @@ task_status_doc = {
 
 
 multipayout_doc = {
-    "description": "Execute a multi-payout for the specified crypto.",
+    "description": (
+        "Execute a multi-payout for the specified crypto. Each destination must be "
+        "unique within the batch (case-insensitive), even with distinct external IDs."
+    ),
     "tags": ["Payouts"],
     "security": [{"Basic_Optional": []}],
     "requestBody": {

@@ -16,7 +16,7 @@ from flask import current_app as app
 from flask.json import JSONDecoder
 from flask_sqlalchemy import sqlalchemy
 from shkeeper import requests
-from shkeeper.services.payout_service import PayoutService
+from shkeeper.services.payout_service import PayoutDestinationError, PayoutService
 from flask_smorest import Blueprint as SmorestBlueprint
 
 from shkeeper import requests
@@ -65,6 +65,8 @@ def handle_request_error(func):
     def wrapper(*args, **kwargs):
         try:
             return func(*args, **kwargs)
+        except PayoutDestinationError as e:
+            return {"status": "error", "message": str(e)}, 400
         except Exception as e:
             app.logger.exception("Payout error")
             return {"status": "error", "message": str(e)}, 500

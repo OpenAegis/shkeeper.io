@@ -1,6 +1,6 @@
 import base64
 import codecs
-from collections import namedtuple
+from collections import Counter, defaultdict, namedtuple
 import enum
 import json
 import secrets
@@ -746,6 +746,10 @@ class Payout(db.Model):
     )
     transactions = db.relationship("PayoutTx", backref="payout", lazy=True)
 
+    @staticmethod
+    def destination_key(address):
+        return address.strip().lower() if isinstance(address, str) else ""
+
     @classmethod
     def update_from_task(cls, task_response, task_id):
         app.logger.warning(f"payouts task_response {task_response}")
@@ -763,15 +767,32 @@ class Payout(db.Model):
                 payout.error = results
             db.session.commit()
             return
-        result_by_dest = {r["dest"].lower(): r for r in results}
+        if not isinstance(results, list):
+            app.logger.warning("Invalid payout results for task_id=%s", task_id)
+            return
+
+        # Legacy batches may repeat a destination on either side. Leave those
+        # payouts pending for reconciliation, never infer an ID from list order.
+        counts = Counter(cls.destination_key(p.dest_addr) for p in payouts)
+        by_dest = defaultdict(list)
+        for result in results:
+            if isinstance(result, dict):
+                by_dest[cls.destination_key(result.get("dest"))].append(result)
+
         for payout in payouts:
-            r = result_by_dest.get(payout.dest_addr.lower())
-            if not r:
+            key = cls.destination_key(payout.dest_addr)
+            matches = by_dest.get(key, [])
+            if not key or counts[key] != 1 or len(matches) != 1:
+                app.logger.warning("No unique result for payout_id=%s", payout.id)
                 continue
-            txids = r.get("txids", [])
+            txids = matches[0].get("txids")
+            if not isinstance(txids, list):
+                continue
+            seen = {t.txid for t in payout.transactions}
             for txid in txids:
-                if not any(t.txid == txid for t in payout.transactions):
+                if isinstance(txid, str) and txid and txid not in seen:
                     db.session.add(PayoutTx(payout_id=payout.id, txid=txid))
+                    seen.add(txid)
         db.session.commit()
 
     @classmethod

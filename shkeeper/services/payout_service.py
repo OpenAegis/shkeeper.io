@@ -7,6 +7,10 @@ from shkeeper.models import Payout, PayoutStatus
 from shkeeper.modules.classes.crypto import Crypto
 
 
+class PayoutDestinationError(ValueError):
+    """The batch cannot be matched to wallet results unambiguously."""
+
+
 class PayoutService:
     @staticmethod
     def get_crypto(crypto_name: str):
@@ -34,8 +38,12 @@ class PayoutService:
             raise ValueError(f"Invalid callback_url scheme: {callback_url}")
 
     @staticmethod
+    def _destination(req):
+        return req.get("destination") or req.get("dest")
+
+    @staticmethod
     def create_payout_record(req, crypto_name, task_id=None, txids=None):
-        destination = req.get("destination") or req.get("dest")
+        destination = PayoutService._destination(req)
         callback_url = req.get("callback_url")
         PayoutService.validate_callback_url(callback_url)
         return Payout.add(
@@ -128,12 +136,26 @@ class PayoutService:
 
         seen = set()
         for req in payout_list:
+            if not isinstance(req, dict):
+                raise PayoutDestinationError("Expected a payout object with a destination")
             external_id = req.get("external_id")
             if not external_id:
                 continue
             if external_id in seen:
                 raise ValueError(f"Duplicate external_id in payout batch: {external_id}")
             seen.add(external_id)
+
+        # Wallet results do not guarantee an external_id or preserve request order.
+        destinations = set()
+        for req in payout_list:
+            if "dest" in req and "destination" in req and req["dest"] != req["destination"]:
+                raise PayoutDestinationError("Conflicting dest and destination in payout batch")
+            key = Payout.destination_key(cls._destination(req))
+            if not key:
+                raise PayoutDestinationError("Missing or invalid destination in payout batch")
+            if key in destinations:
+                raise PayoutDestinationError("Duplicate destination in payout batch")
+            destinations.add(key)
 
         crypto = cls.get_crypto(crypto_name)
 
