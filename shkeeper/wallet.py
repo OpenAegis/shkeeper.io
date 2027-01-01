@@ -4,6 +4,7 @@ import copy
 import csv
 from decimal import Decimal, InvalidOperation
 import inspect
+import secrets
 from io import StringIO
 import itertools
 import uuid
@@ -15,6 +16,7 @@ from flask import g
 from flask import redirect
 from flask import render_template
 from flask import request
+from flask import session
 from flask import url_for
 from werkzeug.exceptions import abort
 from werkzeug.wrappers import Response
@@ -29,10 +31,11 @@ from shkeeper.wallet_encryption import (
     WalletEncryptionPersistentStatus,
 )
 from .modules.classes.tron_token import TronToken
-from .modules.classes.ethereum import Ethereum
+from .modules.classes.ethereum import EVM_NETWORKS, Ethereum
 from shkeeper.modules.classes.rate_source import RateSource
 from shkeeper.modules.classes.crypto import Crypto
 from shkeeper.services.crypto_cache import get_available_cryptos
+from shkeeper.services.rpc_policy import PolicyError, exchange_policy, parse_selection
 from shkeeper.models import (
     FeeCalculationPolicy,
     Fiat,
@@ -180,7 +183,44 @@ def manage(crypto_name):
         prespolicy=[i.value for i in PayoutReservePolicy],
         recalc=recalc,
         server_templates=server_templates,
+        rpc_available=supports_rpc_policy(crypto),
     )
+
+
+def supports_rpc_policy(crypto):
+    return isinstance(crypto, Ethereum) and crypto.network_currency in EVM_NETWORKS
+
+
+@bp_wallet.route("/wallet/<crypto_name>/rpc-policy", methods=("GET", "POST"))
+@login_required
+def rpc_policy(crypto_name):
+    crypto = Crypto.instances.get(crypto_name)
+    if not supports_rpc_policy(crypto):
+        abort(404)
+
+    if request.method == "POST":
+        token = request.form.get("csrf_token", "")
+        if not token or not token.isascii() or not secrets.compare_digest(
+            token, session.get("rpc_policy_csrf", "")
+        ):
+            abort(403)
+    else:
+        session.setdefault("rpc_policy_csrf", secrets.token_urlsafe())
+
+    status, policy = 200, None
+    try:
+        policy = exchange_policy(crypto)
+        if request.method == "POST":
+            order = parse_selection(request.form, policy)
+            exchange_policy(crypto, policy, order)
+            # Status is read back independently from the scanner service.
+            return redirect(url_for("wallet.rpc_policy", crypto_name=crypto_name), 303)
+    except PolicyError as exc:
+        status = exc.status
+
+    return render_template(
+        "wallet/rpc_policy.j2", crypto=crypto, policy=policy, status=status,
+    ), status, {"Cache-Control": "no-store"}
 
 
 @bp_wallet.get("/rates", defaults={"fiat": "USD"})

@@ -12,6 +12,12 @@
     {# Server block #}
     {% include server_templates %}
     {# Server block end #}
+    {% if rpc_available %}
+      <a class="common-text accent-text d-inline-block mb-4"
+         href="{{ url_for('wallet.rpc_policy', crypto_name=crypto.crypto) }}">
+        Manage {{ crypto.network_currency }} RPC sources →
+      </a>
+    {% endif %}
 
     <div class="input-block">
       <h2 class="subtitle-text mb-4">Payment Gateway</h2>
