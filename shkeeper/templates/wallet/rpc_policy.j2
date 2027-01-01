@@ -1,0 +1,101 @@
+{% extends 'wallet/page.j2' %}
+
+{% macro source_order(order) %}
+  {% if order is none %}Not reported
+  {% elif order %}
+    {% for id in order %}{{ policy.sources[id].operator if id in policy.sources else 'Previous source' }}{% if not loop.last %} → {% endif %}{% endfor %}
+  {% else %}Environment defaults{% endif %}
+{% endmacro %}
+
+{% block content %}
+<div class="content-container overflow-auto">
+  <div class="common-text" style="max-width: 48rem">
+    <div class="d-flex align-items-center justify-content-between mb-4">
+      <a class="accent-text" href="{{ url_for('wallet.manage', crypto_name=crypto.crypto) }}">← {{ crypto.crypto }} wallet</a>
+      <a class="accent-text" href="{{ url_for('wallet.rpc_policy', crypto_name=crypto.crypto) }}">Refresh status</a>
+    </div>
+    <h1 class="title-text mb-2">RPC sources</h1>
+    <p class="mb-4">Applies to the {{ crypto.network_currency }} scanner and all tokens on this network.</p>
+
+    {% if status != 200 %}
+      <div role="alert" class="alert alert-warning">
+        {% if status == 409 %}The settings changed. Refresh and review the new order before saving.
+        {% elif status == 400 %}Check your source selection and the minimum number of operators.
+        {% elif status == 403 %}The service denied access. Check the management configuration.
+        {% else %}Source management unavailable. Check the service version and management configuration, then refresh.{% endif %}
+      </div>
+    {% endif %}
+
+    {% if policy and status in (200, 400) %}
+      <section class="p-3 p-sm-4 rounded-3 mb-4" style="background:var(--secondary-bcg-color)">
+        <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-3">
+          <h2 class="subtitle-text mb-0">{{ policy.coin }} · {{ policy.network }}</h2>
+          {% if policy.state == 'error' %}<strong class="text-danger">Application failed</strong>
+          {% elif policy.state == 'applied' %}<strong style="color:var(--success-color)">Applied</strong>
+          {% else %}<strong>Pending application</strong>{% endif %}
+        </div>
+        <div class="row g-2 mb-2">
+          <strong class="col-sm-4">Saved · v{{ policy.revision }}</strong>
+          <div class="col-sm-8">{{ source_order(policy.order) }}</div>
+        </div>
+        <div class="row g-2">
+          <strong class="col-sm-4">Scanner{% if policy.applied_revision is not none %} · v{{ policy.applied_revision }}{% endif %}</strong>
+          <div class="col-sm-8">{{ source_order(policy.applied_order) }}
+            {% if policy.applied_at %}<div class="small mt-1">Last applied {{ policy.applied_at.isoformat(sep=' ', timespec='seconds') }}</div>{% endif %}
+          </div>
+        </div>
+      </section>
+
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ session.rpc_policy_csrf }}">
+        {% for field in ('coin', 'network', 'catalog', 'revision') %}
+          <input type="hidden" name="{{ field }}" value="{{ policy[field] }}">
+        {% endfor %}
+        <h2 class="subtitle-text mb-2">Public source priority</h2>
+        <p class="mb-3">Choose at least {{ policy.minimum }} independent operators. The first selected source is tried first. Changes apply at the next scan boundary.</p>
+        <ol class="list-unstyled mb-4" id="rpc-sources">
+          {% for id in policy.order + (policy.sources.keys() | reject('in', policy.order) | list) %}
+            {% set source = policy.sources[id] %}
+            <li class="d-flex align-items-center justify-content-between gap-2 py-3 border-bottom">
+              <label class="d-flex align-items-center gap-3 text-break">
+                <input type="checkbox" class="form-check-input flex-shrink-0 m-0" name="source" value="{{ id }}" {% if id in policy.order or not policy.order %}checked{% endif %}>
+                <span><strong>{{ source.operator }}</strong><br><span class="small">{{ source.host }}</span></span>
+              </label>
+              <div class="d-flex gap-1">
+                <button class="btn btn-outline-primary btn-outline-primary__customization" type="button" data-move="up" aria-label="Move {{ source.host }} up">↑</button>
+                <button class="btn btn-outline-primary btn-outline-primary__customization" type="button" data-move="down" aria-label="Move {{ source.host }} down">↓</button>
+              </div>
+            </li>
+          {% endfor %}
+        </ol>
+        <div class="d-flex flex-wrap gap-3">
+          <button class="btn btn-primary" name="action" value="save">Save priority</button>
+          <button class="btn btn-outline-primary btn-outline-primary__customization" name="action" value="restore">Restore environment defaults</button>
+        </div>
+      </form>
+    {% endif %}
+  </div>
+</div>
+<script>
+  document.getElementById('wallet-link').classList.add('nav-link--active');
+  const list = document.getElementById('rpc-sources');
+  if (list) {
+    const sync = () => {
+      for (const row of list.children) {
+        row.querySelector('[data-move="up"]').disabled = !row.previousElementSibling;
+        row.querySelector('[data-move="down"]').disabled = !row.nextElementSibling;
+      }
+    };
+    list.addEventListener('click', event => {
+      const button = event.target.closest('button[data-move]');
+      if (!button) return;
+      const row = button.closest('li');
+      if (button.dataset.move === 'up') row.previousElementSibling.before(row);
+      else row.nextElementSibling.after(row);
+      sync();
+      button.focus();
+    });
+    sync();
+  }
+</script>
+{% endblock %}
